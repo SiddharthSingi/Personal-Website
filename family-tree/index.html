@@ -7,6 +7,18 @@
     
     <!-- Load Tailwind CSS for styling the modal and UI -->
     <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Load Supabase JS for database -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <script>
+        // Find these in your Supabase project: Project Settings > API
+        const SUPABASE_URL = 'https://rtlcjpgoqthaqfoebpwt.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ0bGNqcGdvcXRoYXFmb2VicHd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI0MjYxNDMsImV4cCI6MjA3ODAwMjE0M30.tOdu2KQlHnDARDTK1RT26qan7oNig6f_binuHH4L0F0';
+
+        // Create a single Supabase client for interacting with your database
+        const supabase = Supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    </script>
     
     <!-- Load D3.js (v7) for data visualization -->
     <script src="https://d3js.org/d3.v7.min.js"></script>
@@ -96,6 +108,11 @@
 
         <!-- Modal Content -->
         <div class="relative bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6 border border-gray-700">
+            <img id="modal-image" 
+                 src="" 
+                 alt="Profile Photo" 
+                 class="w-24 h-24 rounded-full mx-auto mb-4 object-cover" 
+                 style="display: none;" />
             <!-- Modal Header -->
             <div class="flex justify-between items-center pb-3 border-b border-gray-700">
                 <h3 id="modal-name" class="text-2xl font-bold text-white"></h3>
@@ -125,220 +142,178 @@
     </div>
 
     <script>
-        // --- 1. YOUR FAMILY DATA ---
-        // Edit this object to create your family tree.
-        // D3's tree layout requires a hierarchical structure
-        // (one root node with children).
-        // -----------------------------
-        const familyData = {
-            "name": "Richard 'The Elder' Smith",
-            "info": {
-                "born": "1885",
-                "died": "1952",
-                "spouse": "Eleanor Johnson",
-                "bio": "The patriarch of the Smith family. Moved to the city in 1910 and started a small carpentry business."
-            },
-            "children": [
-                {
-                    "name": "Arthur Smith",
-                    "info": {
-                        "born": "1912",
-                        "died": "1988",
-                        "spouse": "Mary Williams",
-                        "bio": "Eldest son of Richard. Took over the family business and expanded it significantly. Fought in WWII."
-                    },
-                    "children": [
-                        {
-                            "name": "James Smith",
-                            "info": {
-                                "born": "1945",
-                                "died": "",
-                                "spouse": "Patricia Brown",
-                                "bio": "Current head of the family business. Known for his modernization efforts."
-                            },
-                            "children": [
-                                {
-                                    "name": "Robert Smith",
-                                    "info": {
-                                        "born": "1975",
-                                        "died": "",
-                                        "spouse": "Jennifer Davis",
-                                        "bio": "A software engineer."
-                                    }
-                                },
-                                {
-                                    "name": "Sarah Miller (Smith)",
-                                    "info": {
-                                        "born": "1978",
-                                        "died": "",
-                                        "spouse": "Michael Miller",
-                                        "bio": "A successful architect."
-                                    }
-                                }
-                            ]
-                        },
-                        {
-                            "name": "Elizabeth 'Liz' Jones (Smith)",
-                            "info": {
-                                "born": "1948",
-                                "died": "2020",
-                                "spouse": "David Jones",
-                                "bio": "A beloved school teacher for over 40 years."
-                            }
-                        }
-                    ]
-                },
-                {
-                    "name": "Margaret 'Meg' Brown (Smith)",
-                    "info": {
-                        "born": "1914",
-                        "died": "2005",
-                        "spouse": "Thomas Brown",
-                        "bio": "A nurse during the war. Known for her extensive charity work."
-                    },
-                    "children": [
-                        {
-                            "name": "William Brown",
-                            "info": {
-                                "born": "1940",
-                                "died": "",
-                                "spouse": "Susan Wilson",
-                                "bio": "Became a university professor in history."
-                            }
-                        }
-                    ]
-                }
-            ]
-        };
+        // --- 1. D3 & SVG Setup (Same as your old code) ---
+        const svg = d3.select("#tree-svg");
+        const width = +svg.attr("width") || window.innerWidth;
+        const height = +svg.attr("height") || window.innerHeight;
+        const g = svg.append("g");
 
-        // --- 2. MODAL INTERACTION ---
-        // Get references to modal elements
-        const modal = document.getElementById('info-modal');
-        const modalOverlay = document.getElementById('modal-overlay');
-        const modalClose = document.getElementById('modal-close');
-        
-        // Modal content elements
-        const modalName = document.getElementById('modal-name');
-        const modalBorn = document.getElementById('modal-born');
-        const modalDied = document.getElementById('modal-died');
-        const modalSpouse = document.getElementById('modal-spouse');
-        const modalBio = document.getElementById('modal-bio');
+        // --- 2. Zoom Logic (Same as your old code) ---
+        const zoom = d3.zoom()
+            .scaleExtent([0.1, 3])
+            .on("zoom", (event) => {
+                g.attr("transform", event.transform);
+            });
+        svg.call(zoom);
 
-        /**
-         * Populates and shows the modal with person's data
-         * @param {object} data - The data object for the clicked person
-         */
-        function showInfo(data) {
-            modalName.textContent = data.name;
-            modalBorn.textContent = data.info.born || 'N/A';
-            modalDied.textContent = data.info.died || 'N/A';
-            modalSpouse.textContent = data.info.spouse || 'N/A';
-            modalBio.textContent = data.info.bio || 'No biography available.';
-            modal.classList.remove('hidden');
+        // --- 3. Modal Logic (Updated for new image element) ---
+        const modal = document.getElementById("info-modal");
+        const modalName = document.getElementById("modal-name");
+        const modalBorn = document.getElementById("modal-born");
+        const modalDied = document.getElementById("modal-died");
+        const modalSpouse = document.getElementById("modal-spouse");
+        const modalBio = document.getElementById("modal-bio");
+        const modalImage = document.getElementById("modal-image"); // <-- NEWLY ADDED
+        const modalClose = document.getElementById("modal-close");
+        const modalOverlay = document.getElementById("modal-overlay");
+
+        function showInfo(d) {
+            const person = d.data; // The raw data from Supabase
+
+            // Populate text fields (with null-handling)
+            modalName.textContent = person.name || 'Unknown';
+            modalBorn.textContent = person.born || '?';
+            modalDied.textContent = person.died || '?';
+            modalSpouse.textContent = person.spouse || 'N/A';
+            modalBio.textContent = person.bio || '';
+
+            // --- NEW IMAGE LOGIC ---
+            // This checks if an image_url exists and shows/hides the img tag
+            if (person.image_url) {
+                modalImage.src = person.image_url;
+                modalImage.style.display = 'block'; // Show the image element
+            } else {
+                modalImage.src = '';
+                modalImage.style.display = 'none'; // Hide it if no image
+            }
+            
+            modal.classList.remove("hidden");
         }
 
-        /**
-         * Hides the modal
-         */
-        function hideInfo() {
-            modal.classList.add('hidden');
+        function closeModal() {
+            modal.classList.add("hidden");
         }
 
         // Add close event listeners
-        modalClose.addEventListener('click', hideInfo);
-        modalOverlay.addEventListener('click', hideInfo);
+        modalClose.addEventListener('click', closeModal);
+        modalOverlay.addEventListener('click', closeModal);
 
+        // --- 4. NEW: Data Fetching Function ---
+        async function fetchFamilyData() {
+            // 'supabase' is the global client we defined in the <head>
+            const { data, error } = await supabase
+                .from('family_members')
+                .select('*');
 
-        // --- 3. D3 TREE VISUALIZATION ---
-        
-        // Set dimensions and margins
-        const margin = { top: 50, right: 150, bottom: 50, left: 150 };
-        const svgElement = document.getElementById('tree-svg');
-        const width = svgElement.clientWidth - margin.left - margin.right;
-        const height = svgElement.clientHeight - margin.top - margin.bottom;
+            if (error) {
+                console.error('Error fetching data:', error);
+                return;
+            }
+            return data; // This is the flat list
+        }
 
-        // Create the SVG container, append a 'g' (group) element
-        // This 'g' element will be moved by the zoom/pan behavior
-        const svg = d3.select("#tree-svg")
-            .append("g")
-            .attr("transform", `translate(${margin.left},${margin.top})`);
-        
-        // This is the main 'g' element that holds the tree
-        const g = svg.append("g");
+        // --- 5. NEW: Data Transformation Function (Adjacency List to Hierarchy) ---
+        // This O(n) algorithm builds the nested tree D3 needs
+        function listToHierarchy(list) {
+            const map = {};
+            let root = null;
 
-        // --- Zoom & Pan Behavior ---
-        const zoom = d3.zoom()
-            .scaleExtent([0.1, 3]) // Min/max zoom levels
-            .on("zoom", (event) => {
-                // Apply the zoom/pan transform to the main 'g' element
-                g.attr("transform", event.transform);
+            // 1. Create a map of all nodes and initialize .children
+            list.forEach(node => {
+                map[node.id] = {...node, children: []};
             });
 
-        // Apply the zoom behavior to the entire SVG
-        // We call it on the svg, not the 'g', so zoom works everywhere
-        d3.select("#tree-svg").call(zoom);
-
-        // --- Tree Layout ---
-        // Create the tree layout generator
-        // This will be a horizontal tree (left-to-right)
-        // .size() defines the total area [height, width] (swapped for horizontal)
-        const treeLayout = d3.tree().size([height, width]);
-
-        // Convert flat data to D3 hierarchy
-        const root = d3.hierarchy(familyData);
-
-        // Assign (x, y) coordinates to each node
-        treeLayout(root);
-
-        // Get lists of links and nodes
-        const links = root.links();
-        const nodes = root.descendants();
-
-        // --- Render Links (Paths) ---
-        // Create a path generator for horizontal links
-        const linkGenerator = d3.linkHorizontal()
-            .x(d => d.y) // d.y is horizontal position
-            .y(d => d.x); // d.x is vertical position
-
-        g.selectAll('path.link')
-            .data(links)
-            .enter()
-            .append('path')
-            .attr('class', 'link')
-            .attr('d', linkGenerator);
-
-        // --- Render Nodes (Groups) ---
-        // Create a 'g' for each node
-        const node = g.selectAll('g.node')
-            .data(nodes)
-            .enter()
-            .append('g')
-            .attr('class', 'node')
-            .attr('transform', d => `translate(${d.y},${d.x})`); // (y, x) for horizontal
-
-        // Add a circle to each node 'g'
-        node.append('circle')
-            .attr('r', 10)
-            .on('click', (event, d) => {
-                // Pass the *original* data to the modal
-                showInfo(d.data);
+            // 2. Link children to their parents
+            list.forEach(node => {
+                if (node.parent_id !== null) {
+                    const parentNode = map[node.parent_id];
+                    if (parentNode) {
+                        parentNode.children.push(map[node.id]);
+                    }
+                } else {
+                    // This node has no parent, it is the root
+                    root = map[node.id];
+                }
             });
+            return root;
+        }
 
-        // Add text label to each node 'g'
-        node.append('text')
-            .text(d => d.data.name)
-            .attr('x', 18) // Offset text from circle
-            .attr('dy', '.35em') // Vertical alignment
-            .attr('text-anchor', 'start'); // Align text to the left of the point
-        
-        // --- Initial View ---
-        // Set an initial zoom and pan
-        // This centers the root node (approx)
-        const initialTransform = d3.zoomIdentity
-            .translate(margin.left, height / 2) // Pan to left-center
-            .scale(0.8); // Start slightly zoomed out
+        // --- 6. NEW: D3 Render Function (Contains your old render logic) ---
+        function renderTree(hierarchyData) {
+            const root = d3.hierarchy(hierarchyData);
+            const treeLayout = d3.tree().size([height - 100, width - 200]);
+            treeLayout(root);
 
-        d3.select("#tree-svg").call(zoom.transform, initialTransform);
+            // Center the tree
+            g.attr("transform", `translate(100, 0)`);
+
+            // Links (Same as your old code)
+            const link = g.selectAll(".link")
+                .data(root.links())
+                .enter().append("path")
+                .attr("class", "link")
+                .attr("d", d3.linkHorizontal()
+                    .x(d => d.y)
+                    .y(d => d.x));
+
+            // Nodes (Same as your old code)
+            const node = g.selectAll(".node")
+                .data(root.descendants())
+                .enter().append("g")
+                .attr("class", d => "node" + (d.children ? " node--internal" : " node--leaf"))
+                .attr("transform", d => `translate(${d.y},${d.x})`)
+                .on("click", (event, d) => showInfo(d)); // Your click handler
+
+            node.append("circle")
+                .attr("r", 10);
+
+            node.append("text")
+                .attr("dy", ".35em")
+                .attr("x", d => d.children ? -13 : 13)
+                .style("text-anchor", d => d.children ? "end" : "start")
+                .text(d => d.data.name);
+        }
+
+        // --- 7. NEW: Main Asynchronous Function ---
+        // This function now runs everything in the correct order.
+        (async function init() {
+            try {
+                // 1. Get the flat data from Supabase
+                const flatData = await fetchFamilyData();
+                if (!flatData || flatData.length === 0) {
+                    console.warn('No family data found in Supabase.');
+                    return;
+                }
+
+                // 2. Transform it into a nested hierarchy
+                const hierarchyData = listToHierarchy(flatData);
+                if (!hierarchyData) {
+                    console.error('Failed to build hierarchy. Is there a root node (parent_id = null)?');
+                    return;
+                }
+
+                // 3. Render the D3 tree
+                renderTree(hierarchyData);
+
+                // 4. Automatically zoom/center the tree
+                const bounds = g.node().getBBox();
+                const fullWidth = bounds.width;
+                const fullHeight = bounds.height;
+                const midX = bounds.x + fullWidth / 2;
+                const midY = bounds.y + fullHeight / 2;
+                
+                const initialScale = Math.min(width / fullWidth, height / fullHeight) * 0.9;
+                const initialTransform = d3.zoomIdentity
+                    .translate(width / 2, height / 2)
+                    .scale(initialScale)
+                    .translate(-midX, -midY);
+
+                svg.call(zoom.transform, initialTransform);
+
+            } catch (err) {
+                console.error('Failed to initialize family tree:', err);
+            }
+        })();
 
     </script>
 
