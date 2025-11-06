@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Family Tree</title>
+    
+    <!-- Load Tailwind CSS for styling the modal and UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Load D3.js (v7) for data visualization -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+
+    <style>
+        /* Use Inter font */
+        html, body {
+            font-family: 'Inter', sans-serif;
+            width: 100vw;
+            height: 100vh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden; /* Prevent browser scrolling */
+            background-color: #111827; /* Dark background */
+            color: #f3f4f6;
+        }
+
+        /* Style the SVG links (connecting lines) */
+        .link {
+            fill: none;
+            stroke: #4b5563; /* Gray-600 */
+            stroke-width: 2px;
+        }
+
+        /* Style the SVG nodes */
+        .node circle {
+            fill: #1e3a8a; /* Blue-800 */
+            stroke: #60a5fa; /* Blue-400 */
+            stroke-width: 3px;
+            cursor: pointer;
+            transition: fill 0.2s ease-in-out;
+        }
+
+        .node circle:hover {
+            fill: #3b82f6; /* Blue-500 */
+        }
+
+        /* Style the SVG text labels */
+        .node text {
+            font-size: 14px;
+            font-weight: 600;
+            fill: #e5e7eb; /* Gray-200 */
+            /* This combo creates a subtle dark "outline" for readability */
+            paint-order: stroke;
+            stroke: #111827; /* Match background */
+            stroke-width: 3px;
+            stroke-linecap: butt;
+            stroke-linejoin: miter;
+            cursor: default;
+        }
+
+        /* Ensure SVG takes up the whole screen */
+        #tree-svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Helper text style */
+        .zoom-hint {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            background-color: rgba(0, 0, 0, 0.5);
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            z-index: 10;
+            pointer-events: none; /* Don't block interactions */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100">
+
+    <!-- Helper text for user -->
+    <div class="zoom-hint">
+        Click and drag to pan, use your mouse wheel to zoom.
+    </div>
+
+    <!-- SVG container where D3 will draw the tree -->
+    <svg id="tree-svg"></svg>
+
+    <!-- Info Modal (hidden by default) -->
+    <div id="info-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <!-- Modal Overlay -->
+        <div id="modal-overlay" class="fixed inset-0 bg-black opacity-75"></div>
+
+        <!-- Modal Content -->
+        <div class="relative bg-gray-800 rounded-lg shadow-xl w-full max-w-md p-6 border border-gray-700">
+            <!-- Modal Header -->
+            <div class="flex justify-between items-center pb-3 border-b border-gray-700">
+                <h3 id="modal-name" class="text-2xl font-bold text-white"></h3>
+                <button id="modal-close" class="text-gray-400 hover:text-white transition-colors">
+                    <!-- Close Icon (X) -->
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <!-- Modal Body -->
+            <div class="mt-4 space-y-3">
+                <p class="text-gray-300">
+                    <strong>Born:</strong> <span id="modal-born"></span>
+                </p>
+                <p class="text-gray-300">
+                    <strong>Died:</strong> <span id="modal-died"></span>
+                </p>
+                <p class="text-gray-300">
+                    <strong>Spouse:</strong> <span id="modal-spouse"></span>
+                </p>
+                <div class="pt-2">
+                    <h4 class="font-semibold text-gray-100 mb-1">Biography:</h4>
+                    <p id="modal-bio" class="text-gray-400 text-sm leading-relaxed"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. YOUR FAMILY DATA ---
+        // Edit this object to create your family tree.
+        // D3's tree layout requires a hierarchical structure
+        // (one root node with children).
+        // -----------------------------
+        const familyData = {
+            "name": "Richard 'The Elder' Smith",
+            "info": {
+                "born": "1885",
+                "died": "1952",
+                "spouse": "Eleanor Johnson",
+                "bio": "The patriarch of the Smith family. Moved to the city in 1910 and started a small carpentry business."
+            },
+            "children": [
+                {
+                    "name": "Arthur Smith",
+                    "info": {
+                        "born": "1912",
+                        "died": "1988",
+                        "spouse": "Mary Williams",
+                        "bio": "Eldest son of Richard. Took over the family business and expanded it significantly. Fought in WWII."
+                    },
+                    "children": [
+                        {
+                            "name": "James Smith",
+                            "info": {
+                                "born": "1945",
+                                "died": "",
+                                "spouse": "Patricia Brown",
+                                "bio": "Current head of the family business. Known for his modernization efforts."
+                            },
+                            "children": [
+                                {
+                                    "name": "Robert Smith",
+                                    "info": {
+                                        "born": "1975",
+                                        "died": "",
+                                        "spouse": "Jennifer Davis",
+                                        "bio": "A software engineer."
+                                    }
+                                },
+                                {
+                                    "name": "Sarah Miller (Smith)",
+                                    "info": {
+                                        "born": "1978",
+                                        "died": "",
+                                        "spouse": "Michael Miller",
+                                        "bio": "A successful architect."
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Elizabeth 'Liz' Jones (Smith)",
+                            "info": {
+                                "born": "1948",
+                                "died": "2020",
+                                "spouse": "David Jones",
+                                "bio": "A beloved school teacher for over 40 years."
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Margaret 'Meg' Brown (Smith)",
+                    "info": {
+                        "born": "1914",
+                        "died": "2005",
+                        "spouse": "Thomas Brown",
+                        "bio": "A nurse during the war. Known for her extensive charity work."
+                    },
+                    "children": [
+                        {
+                            "name": "William Brown",
+                            "info": {
+                                "born": "1940",
+                                "died": "",
+                                "spouse": "Susan Wilson",
+                                "bio": "Became a university professor in history."
+                            }
+                        }
+                    ]
+                }
+            ]
+        };
+
+        // --- 2. MODAL INTERACTION ---
+        // Get references to modal elements
+        const modal = document.getElementById('info-modal');
+        const modalOverlay = document.getElementById('modal-overlay');
+        const modalClose = document.getElementById('modal-close');
+        
+        // Modal content elements
+        const modalName = document.getElementById('modal-name');
+        const modalBorn = document.getElementById('modal-born');
+        const modalDied = document.getElementById('modal-died');
+        const modalSpouse = document.getElementById('modal-spouse');
+        const modalBio = document.getElementById('modal-bio');
+
+        /**
+         * Populates and shows the modal with person's data
+         * @param {object} data - The data object for the clicked person
+         */
+        function showInfo(data) {
+            modalName.textContent = data.name;
+            modalBorn.textContent = data.info.born || 'N/A';
+            modalDied.textContent = data.info.died || 'N/A';
+            modalSpouse.textContent = data.info.spouse || 'N/A';
+            modalBio.textContent = data.info.bio || 'No biography available.';
+            modal.classList.remove('hidden');
+        }
+
+        /**
+         * Hides the modal
+         */
+        function hideInfo() {
+            modal.classList.add('hidden');
+        }
+
+        // Add close event listeners
+        modalClose.addEventListener('click', hideInfo);
+        modalOverlay.addEventListener('click', hideInfo);
+
+
+        // --- 3. D3 TREE VISUALIZATION ---
+        
+        // Set dimensions and margins
+        const margin = { top: 50, right: 150, bottom: 50, left: 150 };
+        const svgElement = document.getElementById('tree-svg');
+        const width = svgElement.clientWidth - margin.left - margin.right;
+        const height = svgElement.clientHeight - margin.top - margin.bottom;
+
+        // Create the SVG container, append a 'g' (group) element
+        // This 'g' element will be moved by the zoom/pan behavior
+        const svg = d3.select("#tree-svg")
+            .append("g")
+            .attr("transform", `translate(${margin.left},${margin.top})`);
+        
+        // This is the main 'g' element that holds the tree
+        const g = svg.append("g");
+
+        // --- Zoom & Pan Behavior ---
+        const zoom = d3.zoom()
+            .scaleExtent([0.1, 3]) // Min/max zoom levels
+            .on("zoom", (event) => {
+                // Apply the zoom/pan transform to the main 'g' element
+                g.attr("transform", event.transform);
+            });
+
+        // Apply the zoom behavior to the entire SVG
+        // We call it on the svg, not the 'g', so zoom works everywhere
+        d3.select("#tree-svg").call(zoom);
+
+        // --- Tree Layout ---
+        // Create the tree layout generator
+        // This will be a horizontal tree (left-to-right)
+        // .size() defines the total area [height, width] (swapped for horizontal)
+        const treeLayout = d3.tree().size([height, width]);
+
+        // Convert flat data to D3 hierarchy
+        const root = d3.hierarchy(familyData);
+
+        // Assign (x, y) coordinates to each node
+        treeLayout(root);
+
+        // Get lists of links and nodes
+        const links = root.links();
+        const nodes = root.descendants();
+
+        // --- Render Links (Paths) ---
+        // Create a path generator for horizontal links
+        const linkGenerator = d3.linkHorizontal()
+            .x(d => d.y) // d.y is horizontal position
+            .y(d => d.x); // d.x is vertical position
+
+        g.selectAll('path.link')
+            .data(links)
+            .enter()
+            .append('path')
+            .attr('class', 'link')
+            .attr('d', linkGenerator);
+
+        // --- Render Nodes (Groups) ---
+        // Create a 'g' for each node
+        const node = g.selectAll('g.node')
+            .data(nodes)
+            .enter()
+            .append('g')
+            .attr('class', 'node')
+            .attr('transform', d => `translate(${d.y},${d.x})`); // (y, x) for horizontal
+
+        // Add a circle to each node 'g'
+        node.append('circle')
+            .attr('r', 10)
+            .on('click', (event, d) => {
+                // Pass the *original* data to the modal
+                showInfo(d.data);
+            });
+
+        // Add text label to each node 'g'
+        node.append('text')
+            .text(d => d.data.name)
+            .attr('x', 18) // Offset text from circle
+            .attr('dy', '.35em') // Vertical alignment
+            .attr('text-anchor', 'start'); // Align text to the left of the point
+        
+        // --- Initial View ---
+        // Set an initial zoom and pan
+        // This centers the root node (approx)
+        const initialTransform = d3.zoomIdentity
+            .translate(margin.left, height / 2) // Pan to left-center
+            .scale(0.8); // Start slightly zoomed out
+
+        d3.select("#tree-svg").call(zoom.transform, initialTransform);
+
+    </script>
+
+</body>
+</html>
